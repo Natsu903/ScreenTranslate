@@ -1,0 +1,169 @@
+/* AUTO-GENERATED FROM design/tokens.json — DO NOT EDIT MANUALLY. */
+/* Run: npm.cmd --prefix ui/web run gen:tokens */
+
+:root {
+  --st-font-sans: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Yu Gothic UI', sans-serif;
+  --st-font-mono: 'Cascadia Mono', Consolas, monospace;
+  --st-font-icon: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+
+  --st-text-caption-size: 12px;
+  --st-text-caption-lh: 16px;
+  --st-text-caption-weight: 400;
+  --st-text-body-s-size: 13px;
+  --st-text-body-s-lh: 20px;
+  --st-text-body-s-weight: 400;
+  --st-text-body-size: 14px;
+  --st-text-body-lh: 22px;
+  --st-text-body-weight: 400;
+  --st-text-reading-size: 16px;
+  --st-text-reading-lh: 28px;
+  --st-text-reading-weight: 400;
+  --st-text-title-size: 20px;
+  --st-text-title-lh: 28px;
+  --st-text-title-weight: 600;
+  --st-text-display-size: 28px;
+  --st-text-display-lh: 36px;
+  --st-text-display-weight: 600;
+
+  --st-space-1: 4px;
+  --st-space-2: 8px;
+  --st-space-3: 12px;
+  --st-space-4: 16px;
+  --st-space-5: 20px;
+  --st-space-6: 24px;
+  --st-space-8: 32px;
+  --st-space-10: 40px;
+
+  --st-radius-window: 8px;
+  --st-radius-native-card: 8px;
+  --st-radius-card: 12px;
+  --st-radius-control: 8px;
+  --st-radius-pill: 999px;
+  --st-focus-width: 2px;
+  --st-focus-offset: 2px;
+
+  --st-shadow-elev1: 0 1px 2px rgb(0 0 0 / 0.06);
+  --st-shadow-elev2: 0 8px 24px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.08);
+
+  --st-duration-card-enter: 180ms;
+  --st-ease-card-enter: cubic-bezier(0.333, 1, 0.667, 1);
+  --st-duration-card-exit: 130ms;
+  --st-ease-card-exit: cubic-bezier(0.333, 0, 0.667, 0);
+  --st-duration-page-switch: 220ms;
+  --st-ease-page-switch: cubic-bezier(0.333, 1, 0.667, 1);
+  --st-duration-toggle-and-state: 150ms;
+  --st-ease-toggle-and-state: cubic-bezier(0.333, 0, 0.667, 1);
+  --st-duration-button-press: 90ms;
+  --st-ease-button-press: cubic-bezier(0.333, 0.667, 0.667, 1);
+  --st-duration-overlay-enter: 120ms;
+  --st-ease-overlay-enter: cubic-bezier(0.333, 1, 0.667, 1);
+  --st-duration-overlay-exit: 90ms;
+  --st-ease-overlay-exit: cubic-bezier(0.333, 0, 0.667, 0);
+  --st-duration-stream-chunk: 120ms;
+  --st-ease-stream-chunk: cubic-bezier(0.333, 1, 0.667, 1);
+  --st-duration-reduced: 100ms;
+
+  --st-color-bg-fallback: #F3F4F8;
+  --st-color-surface-card: rgba(255, 255, 255, 0.86);
+  --st-color-surface-raised: #FFFFFF;
+  --st-color-surface-subtle: rgba(15, 23, 42, 0.04);
+  --st-color-stroke-subtle: rgba(15, 23, 42, 0.08);
+  --st-color-text-primary: #151A28;
+  --st-color-text-secondary: #5A6275;
+  --st-color-text-tertiary: #8B93A5;
+  --st-color-accent: #5B57E8;
+  --st-color-accent-hover: #4D49D9;
+  --st-color-accent-pressed: #423EC2;
+  --st-color-on-accent: #FFFFFF;
+  --st-color-success: #11A36C;
+  --st-color-warning: #D88A00;
+  --st-color-danger: #E0464C;
+  --st-color-ocr-low-confidence: rgba(216, 138, 0, 0.22);
+}
+
+:root[data-theme="dark"] {
+  --st-color-bg-fallback: #17181D;
+  --st-color-surface-card: rgba(35, 37, 45, 0.82);
+  --st-color-surface-raised: #2A2D36;
+  --st-color-surface-subtle: rgba(255, 255, 255, 0.05);
+  --st-color-stroke-subtle: rgba(255, 255, 255, 0.08);
+  --st-color-text-primary: #ECEEF4;
+  --st-color-text-secondary: #A5ABB9;
+  --st-color-text-tertiary: #6F7686;
+  --st-color-accent: #8E8BFF;
+  --st-color-accent-hover: #A19FFF;
+  --st-color-accent-pressed: #7C79F0;
+  --st-color-on-accent: #0E0E1A;
+  --st-color-success: #3DD598;
+  --st-color-warning: #FFB547;
+  --st-color-danger: #FF6B70;
+  --st-color-ocr-low-confidence: rgba(255, 181, 71, 0.26);
+  --st-shadow-elev1: 0 1px 2px rgb(0 0 0 / 0.096);
+  --st-shadow-elev2: 0 8px 24px rgb(15 23 42 / 0.224), 0 2px 6px rgb(15 23 42 / 0.128);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --st-color-bg-fallback: #17181D;
+    --st-color-surface-card: rgba(35, 37, 45, 0.82);
+    --st-color-surface-raised: #2A2D36;
+    --st-color-surface-subtle: rgba(255, 255, 255, 0.05);
+    --st-color-stroke-subtle: rgba(255, 255, 255, 0.08);
+    --st-color-text-primary: #ECEEF4;
+    --st-color-text-secondary: #A5ABB9;
+    --st-color-text-tertiary: #6F7686;
+    --st-color-accent: #8E8BFF;
+    --st-color-accent-hover: #A19FFF;
+    --st-color-accent-pressed: #7C79F0;
+    --st-color-on-accent: #0E0E1A;
+    --st-color-success: #3DD598;
+    --st-color-warning: #FFB547;
+    --st-color-danger: #FF6B70;
+    --st-color-ocr-low-confidence: rgba(255, 181, 71, 0.26);
+    --st-shadow-elev1: 0 1px 2px rgb(0 0 0 / 0.096);
+    --st-shadow-elev2: 0 8px 24px rgb(15 23 42 / 0.224), 0 2px 6px rgb(15 23 42 / 0.128);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --st-duration-card-enter: 100ms;
+    --st-duration-card-exit: 100ms;
+    --st-duration-page-switch: 100ms;
+    --st-duration-toggle-and-state: 100ms;
+    --st-duration-button-press: 100ms;
+    --st-duration-overlay-enter: 100ms;
+    --st-duration-overlay-exit: 100ms;
+    --st-duration-stream-chunk: 100ms;
+  }
+}
+
+:root[data-reduce-motion="true"] {
+  --st-duration-card-enter: 100ms;
+  --st-duration-card-exit: 100ms;
+  --st-duration-page-switch: 100ms;
+  --st-duration-toggle-and-state: 100ms;
+  --st-duration-button-press: 100ms;
+  --st-duration-overlay-enter: 100ms;
+  --st-duration-overlay-exit: 100ms;
+  --st-duration-stream-chunk: 100ms;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --st-color-bg-fallback: Canvas;
+    --st-color-surface-card: Canvas;
+    --st-color-surface-raised: Canvas;
+    --st-color-surface-subtle: Canvas;
+    --st-color-stroke-subtle: CanvasText;
+    --st-color-text-primary: CanvasText;
+    --st-color-text-secondary: GrayText;
+    --st-color-text-tertiary: GrayText;
+    --st-color-accent: Highlight;
+    --st-color-accent-hover: Highlight;
+    --st-color-accent-pressed: Highlight;
+    --st-color-on-accent: HighlightText;
+    --st-shadow-elev1: none;
+    --st-shadow-elev2: none;
+  }
+}

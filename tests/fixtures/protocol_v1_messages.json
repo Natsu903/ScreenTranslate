@@ -1,0 +1,215 @@
+{
+  "valid": [
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 0,
+      "requestId": "ui-000",
+      "type": "ui.hello",
+      "payload": {
+        "clientVersion": "0.1.0"
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 1,
+      "requestId": "ui-001",
+      "type": "ui.hello",
+      "payload": {
+        "clientVersion": "0.1.0"
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 1,
+      "requestId": "ui-002",
+      "type": "ui.ready",
+      "payload": {}
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "ui-042",
+      "type": "settings.patch",
+      "baseRevision": 18,
+      "payload": {
+        "window": { "closeAction": "tray" },
+        "startup": { "enabled": false }
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "ui-043",
+      "type": "session.flush",
+      "payload": {
+        "sourceText": "Please save your changes before closing the window.",
+        "cursorStart": 12,
+        "cursorEnd": 12,
+        "draftRevision": 1,
+        "draftResetToken": 0
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "ui-043-clear",
+      "type": "session.clear",
+      "payload": {}
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "ui-044",
+      "type": "translation.submit",
+      "payload": {
+        "sourceText": "You can change this shortcut in Settings.",
+        "sourceLang": "英语",
+        "targetLang": "简体中文",
+        "draftRevision": 2,
+        "draftResetToken": 0
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "host-dispose",
+      "type": "ui.disposing",
+      "payload": {}
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "main-1",
+      "type": "translation.failed",
+      "revision": 20,
+      "payload": {
+        "requestId": "main-1",
+        "contentGeneration": 1,
+        "code": "timeout",
+        "message": "Translation timed out.",
+        "retryable": true
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "host-019",
+      "type": "state.snapshot",
+      "revision": 19,
+      "payload": {
+        "modelState": "Unloaded",
+        "draft": {
+          "sourceText": "",
+          "cursorStart": 0,
+          "cursorEnd": 0
+        }
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "clip-001",
+      "type": "clipboard.result",
+      "revision": 21,
+      "payload": {
+        "requestId": "clip-001",
+        "ok": true,
+        "errorCode": null,
+        "errorMessage": null
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "api-rot-001",
+      "type": "api.rotateKeyResult",
+      "revision": 22,
+      "payload": {
+        "ok": true,
+        "maskedApiKey": "st-****abcd",
+        "errorMessage": null
+      }
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "diag-ref-001",
+      "type": "diagnostics.refreshLogs",
+      "payload": {}
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "diag-ocr-001",
+      "type": "diagnostics.runOcrSelfTest",
+      "payload": {}
+    },
+    {
+      "protocolVersion": 1,
+      "uiGeneration": 7,
+      "requestId": "mv-001",
+      "type": "model.validateResult",
+      "revision": 23,
+      "payload": {
+        "fileName": "Hy-MT3-1.8B-Q8_0.gguf",
+        "ok": true,
+        "verificationLevel": "manifest_verified",
+        "errorCode": null,
+        "errorMessage": null
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "reason": "unsupported protocolVersion",
+      "message": {
+        "protocolVersion": 2,
+        "uiGeneration": 1,
+        "requestId": "bad-001",
+        "type": "ui.hello",
+        "payload": {}
+      }
+    },
+    {
+      "reason": "settings.patch missing baseRevision",
+      "message": {
+        "protocolVersion": 1,
+        "uiGeneration": 1,
+        "requestId": "bad-002",
+        "type": "settings.patch",
+        "payload": {
+          "window": { "closeAction": "exit" }
+        }
+      }
+    },
+    {
+      "reason": "unknown message type",
+      "message": {
+        "protocolVersion": 1,
+        "uiGeneration": 1,
+        "requestId": "bad-003",
+        "type": "shell.exec",
+        "payload": {}
+      }
+    },
+    {
+      "reason": "ui.disposing missing requestId",
+      "message": {
+        "protocolVersion": 1,
+        "uiGeneration": 1,
+        "type": "ui.disposing",
+        "payload": {}
+      }
+    },
+    {
+      "reason": "non-hello message with uiGeneration 0",
+      "message": {
+        "protocolVersion": 1,
+        "uiGeneration": 0,
+        "requestId": "bad-004",
+        "type": "session.clear",
+        "payload": {}
+      }
+    }
+  ]
+}

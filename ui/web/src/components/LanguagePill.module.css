@@ -1,0 +1,123 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-1);
+  height: 32px;
+  padding: 0 var(--st-space-2);
+  border-radius: var(--st-radius-pill);
+  background: var(--st-color-surface-card);
+  border: 1px solid var(--st-color-stroke-subtle);
+  box-shadow: var(--st-shadow-elev1);
+}
+
+.combo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.comboField {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 var(--st-space-1);
+  border-radius: var(--st-radius-pill);
+  transition: background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state);
+}
+
+.comboField:hover {
+  background: var(--st-color-surface-subtle);
+}
+
+.comboInput {
+  width: 72px;
+  border: none;
+  background: transparent;
+  font-size: var(--st-text-body-s-size);
+  line-height: var(--st-text-body-s-lh);
+  color: var(--st-color-text-primary);
+  text-align: center;
+  outline: none;
+  cursor: pointer;
+}
+
+.comboChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--st-color-text-secondary);
+  padding: 2px;
+  cursor: pointer;
+}
+
+.swapButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--st-radius-pill);
+  background: transparent;
+  color: var(--st-color-text-secondary);
+  cursor: pointer;
+  transition:
+    background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state),
+    color var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state);
+}
+
+.swapButton:hover:not([data-disabled]) {
+  background: var(--st-color-surface-subtle);
+  color: var(--st-color-text-primary);
+}
+
+.swapButton[data-disabled] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.swapIcon {
+  transition: transform var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state);
+}
+
+.swapRotated {
+  transform: rotate(180deg);
+}
+
+.popover {
+  min-width: 140px;
+  padding: var(--st-space-1);
+  border-radius: var(--st-radius-card);
+  background: var(--st-color-surface-raised);
+  border: 1px solid var(--st-color-stroke-subtle);
+  box-shadow: var(--st-shadow-elev2);
+  z-index: 40;
+}
+
+.listBox {
+  max-height: 240px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.listItem {
+  padding: var(--st-space-1) var(--st-space-3);
+  border-radius: var(--st-radius-control);
+  font-size: var(--st-text-body-s-size);
+  line-height: var(--st-text-body-s-lh);
+  color: var(--st-color-text-primary);
+  cursor: pointer;
+  outline: none;
+}
+
+.listItem[data-focused],
+.listItem[data-hovered] {
+  background: var(--st-color-surface-subtle);
+}
+
+.listItem[data-selected] {
+  color: var(--st-color-accent);
+  font-weight: 600;
+}

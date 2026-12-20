@@ -1,0 +1,44 @@
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-space-3);
+  flex-wrap: wrap;
+}
+
+.rightGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-2);
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-1);
+  height: 32px;
+  padding: 0 var(--st-space-3);
+  border-radius: var(--st-radius-pill);
+  background: var(--st-color-surface-card);
+  border: 1px solid var(--st-color-stroke-subtle);
+  box-shadow: var(--st-shadow-elev1);
+  font-size: var(--st-text-body-s-size);
+  line-height: var(--st-text-body-s-lh);
+  color: var(--st-color-text-primary);
+  cursor: pointer;
+  transition:
+    background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state),
+    transform var(--st-duration-button-press) var(--st-ease-button-press);
+}
+
+.iconButton:hover {
+  background: var(--st-color-surface-raised);
+}
+
+.iconButton[data-pressed] {
+  transform: scale(0.98);
+}
+
+.btnLabel {
+  font-size: var(--st-text-body-s-size);
+}

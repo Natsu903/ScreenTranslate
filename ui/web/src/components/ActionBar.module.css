@@ -1,0 +1,153 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-space-3);
+  flex-wrap: wrap;
+}
+
+.toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-4);
+  flex-wrap: wrap;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-2);
+  cursor: pointer;
+}
+
+.switchTrack {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: var(--st-radius-pill);
+  background: var(--st-color-surface-subtle);
+  border: 1px solid var(--st-color-stroke-subtle);
+  transition:
+    background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state),
+    border-color var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state);
+}
+
+.switchThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--st-radius-pill);
+  background: var(--st-color-text-secondary);
+  transition:
+    transform var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state),
+    background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state);
+}
+
+.switch[data-selected] .switchTrack {
+  background: var(--st-color-accent);
+  border-color: var(--st-color-accent);
+}
+
+.switch[data-selected] .switchThumb {
+  transform: translateX(16px);
+  background: var(--st-color-on-accent);
+}
+
+.switchLabel {
+  font-size: var(--st-text-body-s-size);
+  line-height: var(--st-text-body-s-lh);
+  color: var(--st-color-text-primary);
+}
+
+.apiChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-2);
+  height: 26px;
+  padding: 0 var(--st-space-2);
+  border: none;
+  border-radius: var(--st-radius-control);
+  background: transparent;
+  font-size: var(--st-text-caption-size);
+  line-height: var(--st-text-caption-lh);
+  color: var(--st-color-text-secondary);
+  cursor: pointer;
+}
+
+.apiChip:hover {
+  background: var(--st-color-surface-subtle);
+  color: var(--st-color-text-primary);
+}
+
+.apiDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--st-radius-pill);
+  background: var(--st-color-text-tertiary);
+}
+
+.apiOn {
+  background: var(--st-color-success);
+}
+
+.apiStarting {
+  background: var(--st-color-warning);
+}
+
+.apiError {
+  background: var(--st-color-danger);
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-space-2);
+  min-width: 124px;
+  height: 36px;
+  padding: 0 var(--st-space-4);
+  border: none;
+  border-radius: var(--st-radius-control);
+  background: var(--st-color-accent);
+  color: var(--st-color-on-accent);
+  font-size: var(--st-text-body-s-size);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--st-duration-toggle-and-state) var(--st-ease-toggle-and-state),
+    transform var(--st-duration-button-press) var(--st-ease-button-press);
+}
+
+.primaryBtn:hover:not([data-disabled]) {
+  background: var(--st-color-accent-hover);
+}
+
+.primaryBtn[data-pressed] {
+  background: var(--st-color-accent-pressed);
+  transform: scale(0.98);
+}
+
+.primaryBtn[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.stopBtn {
+  background: var(--st-color-danger);
+}
+
+.stopBtn:hover:not([data-disabled]) {
+  background: var(--st-color-danger);
+  filter: brightness(0.95);
+}
+
+.shortcut {
+  font-family: var(--st-font-sans);
+  font-size: 11px;
+  opacity: 0.85;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+}

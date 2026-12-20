@@ -1,0 +1,14 @@
+{
+  "name": "screen-translate",
+  "version-string": "0.1.0",
+  "builtin-baseline": "0e76439d21ed46792307e94b5b1b4c9890f5dae0",
+  "dependencies": [
+    "boost-asio",
+    "boost-beast",
+    "boost-json",
+    "webview2-sdk",
+    "wil",
+    "gtest",
+    "stb"
+  ]
+}

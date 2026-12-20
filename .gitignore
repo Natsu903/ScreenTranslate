@@ -1,0 +1,26 @@
+out/
+build/
+vcpkg_installed/
+ui/web/node_modules/
+ui/web/dist/
+ui/web/dist-mock/
+ui/web/test-results/
+ui/web/playwright-report/
+models/*.gguf
+!models/.gitkeep
+runtime/
+third_party/
+*.onnx
+*.nupkg
+*.pdb
+.vs/
+*.user
+*.suo
+assets/icons/raw/
+
+# Internal audits, handoff docs, and milestone reports (excluded from GitHub release)
+OPERATION_CHANGELOG.md
+ScreenTranslate-*审计报告*.md
+Windows本地翻译软件开发交接文档*.md
+archive/
+docs/M*_REPORT.md

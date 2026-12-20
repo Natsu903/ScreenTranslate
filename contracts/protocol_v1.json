@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screentranslate.example/contracts/protocol_v1.json",
+  "title": "ScreenTranslate WebMessage Protocol v1",
+  "type": "object",
+  "required": ["protocolVersion", "uiGeneration", "requestId", "type", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "protocolVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "uiGeneration": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "ui.hello",
+        "ui.ready",
+        "session.flush",
+        "session.clear",
+        "translation.submit",
+        "translation.cancel",
+        "model.load",
+        "model.unload",
+        "model.openDirectory",
+        "model.rescan",
+        "model.validate",
+        "model.restoreDefault",
+        "model.restorePrevious",
+        "model.cancelSwitch",
+        "settings.patch",
+        "dialog.pickFolder",
+        "clipboard.write",
+        "shell.openExternal",
+        "api.copyKey",
+        "api.rotateKey",
+        "screenshot.capture",
+        "startup.repair",
+        "diagnostics.openLogDir",
+        "diagnostics.cleanupLogs",
+        "diagnostics.refreshLogs",
+        "diagnostics.runOcrSelfTest",
+        "state.snapshot",
+        "state.delta",
+        "ui.navigate",
+        "ui.disposing",
+        "translation.delta",
+        "translation.done",
+        "translation.failed",
+        "operation.failed",
+        "clipboard.result",
+        "api.rotateKeyResult",
+        "model.validateResult",
+        "model.confirmFolder",
+        "model.cancelFolderPreview"
+      ]
+    },
+    "baseRevision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "settings.patch" } }
+      },
+      "then": {
+        "required": ["baseRevision"]
+      }
+    },
+    {
+      "if": {
+        "not": { "properties": { "type": { "const": "ui.hello" } } }
+      },
+      "then": {
+        "properties": { "uiGeneration": { "minimum": 1 } }
+      }
+    }
+  ]
+}

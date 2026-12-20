@@ -1,0 +1,102 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--st-space-3) var(--st-space-4) var(--st-space-4);
+  gap: var(--st-space-3);
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-space-3);
+}
+
+.enterForward {
+  animation: st-page-enter-forward var(--st-duration-page-switch) var(--st-ease-page-switch);
+}
+
+.enterBack {
+  animation: st-page-enter-back var(--st-duration-page-switch) var(--st-ease-page-switch);
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-space-2);
+  padding: var(--st-space-2) var(--st-space-3);
+  border-radius: var(--st-radius-control);
+  background: color-mix(in srgb, var(--st-color-danger) 14%, var(--st-color-surface-raised));
+  border: 1px solid var(--st-color-danger);
+  font-size: var(--st-text-body-s-size);
+  color: var(--st-color-text-primary);
+}
+
+.dismissBtn {
+  border: none;
+  background: transparent;
+  color: var(--st-color-danger);
+  font-size: var(--st-text-caption-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.warningBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-space-2);
+  padding: var(--st-space-2) var(--st-space-3);
+  border-radius: var(--st-radius-control);
+  background: color-mix(in srgb, var(--st-color-warning) 14%, var(--st-color-surface-raised));
+  border: 1px solid var(--st-color-warning);
+  font-size: var(--st-text-body-s-size);
+  color: var(--st-color-text-primary);
+}
+
+.connectionCard {
+  margin: auto;
+  max-width: 420px;
+  padding: var(--st-space-6);
+  border-radius: var(--st-radius-card);
+  border: 1px solid var(--st-color-stroke-subtle);
+  background: var(--st-color-surface-raised);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--st-space-3);
+}
+
+.connectionTitle {
+  margin: 0;
+  font-size: var(--st-text-title-s-size);
+  color: var(--st-color-text-primary);
+}
+
+.connectionDesc {
+  margin: 0;
+  font-size: var(--st-text-body-s-size);
+  color: var(--st-color-text-secondary);
+}
+
+.retryBtn {
+  height: 32px;
+  padding: 0 var(--st-space-4);
+  border: none;
+  border-radius: var(--st-radius-control);
+  background: var(--st-color-accent);
+  color: var(--st-color-on-accent);
+  font-size: var(--st-text-body-s-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.loadingFallback {
+  padding: var(--st-space-6);
+  text-align: center;
+  color: var(--st-color-text-secondary);
+}
