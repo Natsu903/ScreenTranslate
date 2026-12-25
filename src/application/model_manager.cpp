@@ -136,66 +136,136 @@ Outcome<void> ModelManager::load_now() {
 }
 
 Outcome<void> ModelManager::unload_now(bool forceCancel) {
-    std::lock_guard lock(mutex_);
-    holdLoaded_ = false;
-    cancel_idle_timer_locked();
+    bool shouldCancelStart = false;
+    std::shared_ptr<IInferenceBackend> backendToCancel;
+    {
+        std::lock_guard lock(mutex_);
+        holdLoaded_ = false;
+        cancel_idle_timer_locked();
 
-    if (state_ == ModelState::Unloaded) {
-        cancel_load_delay_timer_locked();
-        drainForUnload_ = false;
-        return Outcome<void>::ok();
-    }
-    if (state_ == ModelState::Failed) {
-        cancel_load_delay_timer_locked();
-        drainForUnload_ = false;
-        state_ = ModelState::Unloaded;
-        lastError_ = DomainError{};
-        notify_state_locked();
-        return Outcome<void>::ok();
-    }
-    if (state_ == ModelState::Pending) {
-        if (forceCancel || queue_.empty()) {
+        if (state_ == ModelState::Unloaded) {
             cancel_load_delay_timer_locked();
             drainForUnload_ = false;
+            if (backend_ && backend_->is_ready()) {
+                state_ = ModelState::Stopping;
+                notify_state_locked();
+                cv_.notify_all();
+            }
+            return Outcome<void>::ok();
+        }
+        if (state_ == ModelState::Failed) {
+            cancel_load_delay_timer_locked();
+            drainForUnload_ = false;
+            lastError_ = DomainError{};
+            st::domain::log_audit("model", forceCancel ? "force_unload" : "manual_unload",
+                                  "Unloading model from failed state");
+            state_ = ModelState::Stopping;
+            notify_state_locked();
+            cv_.notify_all();
+            return Outcome<void>::ok();
+        }
+        if (state_ == ModelState::Pending) {
+            if (forceCancel || queue_.empty()) {
+                cancel_load_delay_timer_locked();
+                drainForUnload_ = false;
+                if (forceCancel) {
+                    st::domain::log_audit("model", "force_unload",
+                                          "Force cancelling pending tasks and unloading model");
+                    fail_all_queued_locked(DomainError{
+                        ErrorCode::Cancelled, "model.unload", false, "Cancelled by user."});
+                } else {
+                    st::domain::log_audit("model", "manual_unload",
+                                          "Unloading pending model with empty queue");
+                }
+                state_ = ModelState::Unloaded;
+            } else {
+                st::domain::log_audit("model", "manual_unload",
+                                      "Draining pending tasks before unloading model");
+                // Keep the load delay timer alive so queued tasks finish before unloading.
+                drainForUnload_ = true;
+            }
+            notify_state_locked();
+            cv_.notify_all();
+            return Outcome<void>::ok();
+        }
+
+        cancel_load_delay_timer_locked();
+        st::domain::log_audit("model", forceCancel ? "force_unload" : "manual_unload",
+                              forceCancel ? "Force cancelling active tasks and unloading model"
+                                          : "Unloading model");
+        manualLoadRequested_ = false;
+
+        if (state_ == ModelState::Loading) {
+            if (forceCancel || queue_.empty()) {
+                forceCancelRequested_ = true;
+                drainForUnload_ = false;
+                if (forceCancel) {
+                    fail_all_queued_locked(DomainError{
+                        ErrorCode::Cancelled, "model.unload", false, "Cancelled by user."});
+                }
+                ++loadGeneration_;
+                state_ = ModelState::Stopping;
+                shouldCancelStart = true;
+                backendToCancel = backend_;
+            } else {
+                drainForUnload_ = true;
+                state_ = ModelState::Draining;
+            }
+        } else {
             if (forceCancel) {
+                forceCancelRequested_ = true;
+                drainForUnload_ = false;
+                if (activeStopSource_ != nullptr) {
+                    activeStopSource_->request_stop();
+                }
                 fail_all_queued_locked(DomainError{
                     ErrorCode::Cancelled, "model.unload", false, "Cancelled by user."});
+                if (state_ == ModelState::Draining && activeLeaseCount_ == 0) {
+                    shouldCancelStart = true;
+                    backendToCancel = backend_;
+                }
+            } else {
+                drainForUnload_ = true;
             }
-            state_ = ModelState::Unloaded;
-        } else {
-            // Keep the load delay timer alive so queued tasks finish before unloading.
-            drainForUnload_ = true;
+
+            if (state_ == ModelState::Ready) {
+                state_ = ModelState::Stopping;
+            } else if (state_ == ModelState::Busy || state_ == ModelState::Draining) {
+                state_ = forceCancel ? ModelState::Stopping : ModelState::Draining;
+            }
         }
         notify_state_locked();
         cv_.notify_all();
-        return Outcome<void>::ok();
     }
 
-    cancel_load_delay_timer_locked();
-    if (forceCancel) {
-        st::domain::log_audit("model", "force_unload",
-                              "Force cancelling active tasks and unloading model");
-        forceCancelRequested_ = true;
-        drainForUnload_ = false;
-        if (activeStopSource_ != nullptr) {
-            activeStopSource_->request_stop();
-        }
-        fail_all_queued_locked(DomainError{
-            ErrorCode::Cancelled, "model.unload", false, "Cancelled by user."});
-    } else {
-        drainForUnload_ = true;
+    if (shouldCancelStart && backendToCancel) {
+        backendToCancel->cancel_start();
     }
-
-    manualLoadRequested_ = false;
-    if (state_ == ModelState::Ready) {
-        state_ = ModelState::Stopping;
-    } else if (state_ == ModelState::Busy || state_ == ModelState::Loading ||
-               state_ == ModelState::Draining) {
-        state_ = forceCancel ? ModelState::Stopping : ModelState::Draining;
-    }
-    notify_state_locked();
-    cv_.notify_all();
     return Outcome<void>::ok();
+}
+
+void ModelManager::unload_if_idle() {
+    std::lock_guard lock(mutex_);
+    if (shuttingDown_ || holdLoaded_ || !preloadTokens_.empty() || !queue_.empty() ||
+        activeLeaseCount_ > 0 || pendingSwitchSnapshot_.has_value()) {
+        return;
+    }
+    if (state_ == ModelState::Ready) {
+        cancel_idle_timer_locked();
+        st::domain::log_info("model", "hide_unload",
+                             "Unloading idle model (window hidden to tray)");
+        state_ = ModelState::Stopping;
+        notify_state_locked();
+        cv_.notify_all();
+    } else if (state_ == ModelState::Failed) {
+        cancel_load_delay_timer_locked();
+        cancel_idle_timer_locked();
+        drainForUnload_ = false;
+        lastError_ = DomainError{};
+        state_ = ModelState::Stopping;
+        notify_state_locked();
+        cv_.notify_all();
+    }
 }
 
 void ModelManager::set_hold_loaded(bool hold) {
@@ -544,31 +614,37 @@ Outcome<uint64_t> ModelManager::acquire_preload() {
 }
 
 void ModelManager::release_preload(uint64_t token, bool consumed) {
-    std::lock_guard lock(mutex_);
-    if (preloadTokens_.erase(token) == 0 || !preloadTokens_.empty()) {
-        return;
-    }
-    if (consumed) {
-        startedByPreload_ = false;
-    }
-    const bool idle = queue_.empty() && activeLeaseCount_ == 0 && !manualLoadRequested_ && !holdLoaded_;
-    if (!consumed && startedByPreload_ && idle &&
-        (state_ == ModelState::Loading || state_ == ModelState::Ready)) {
-        startedByPreload_ = false;
-        if (state_ == ModelState::Loading) {
-            ++loadGeneration_;
+    std::shared_ptr<IInferenceBackend> backendToCancel;
+    {
+        std::lock_guard lock(mutex_);
+        if (preloadTokens_.erase(token) == 0 || !preloadTokens_.empty()) {
+            return;
         }
-        state_ = ModelState::Stopping;
-        notify_state_locked();
-        cv_.notify_all();
-        return;
+        if (consumed) {
+            startedByPreload_ = false;
+        }
+        const bool idle = queue_.empty() && activeLeaseCount_ == 0 && !manualLoadRequested_ && !holdLoaded_;
+        if (!consumed && startedByPreload_ && idle &&
+            (state_ == ModelState::Loading || state_ == ModelState::Ready)) {
+            startedByPreload_ = false;
+            if (state_ == ModelState::Loading) {
+                ++loadGeneration_;
+                backendToCancel = backend_;
+            }
+            state_ = ModelState::Stopping;
+            notify_state_locked();
+            cv_.notify_all();
+        } else if (state_ == ModelState::Ready && idle) {
+            schedule_idle_timer_locked();
+        }
     }
-    if (state_ == ModelState::Ready && idle) {
-        schedule_idle_timer_locked();
+    if (backendToCancel) {
+        backendToCancel->cancel_start();
     }
 }
 
 void ModelManager::shutdown() {
+    std::shared_ptr<IInferenceBackend> backendToCancel;
     {
         std::lock_guard lock(mutex_);
         if (shuttingDown_) {
@@ -582,16 +658,20 @@ void ModelManager::shutdown() {
         if (activeStopSource_ != nullptr) {
             activeStopSource_->request_stop();
         }
+        backendToCancel = backend_;
         fail_all_queued_locked(DomainError{
             ErrorCode::Cancelled, "model.shutdown", false, "Application shutting down."});
+    }
+    if (backendToCancel) {
+        backendToCancel->cancel_start();
     }
     cv_.notify_all();
     if (worker_.joinable()) {
         worker_.request_stop();
         worker_.join();
     }
-    if (backend_ && backend_->is_ready()) {
-        backend_->stop();
+    if (backendToCancel) {
+        backendToCancel->stop();
     }
 }
 
@@ -638,7 +718,7 @@ void ModelManager::worker_loop(std::stop_token stopToken) {
             lock.lock();
 
             if (shuttingDown_ || myLoadGen != loadGeneration_) {
-                if (startRes && backend_) {
+                if (backend_) {
                     lock.unlock();
                     backend_->stop();
                     lock.lock();
@@ -798,17 +878,40 @@ void ModelManager::worker_loop(std::stop_token stopToken) {
                         return req.stopToken.stop_requested() ||
                                (req.deadline != SteadyTimePoint{} && clock_->now() > req.deadline);
                     };
-                    st::translation::TokenCountFn countFn = [&](std::string_view candidate) -> Outcome<int> {
-                        if (tokenCounter_) {
-                            auto msgs = st::translation::build_desktop_messages(
-                                candidate, req.targetLanguage, req.sourceLanguage);
-                            return tokenCounter_->count_tokens(msgs);
-                        }
-                        return Outcome<int>::ok(
-                            st::translation::estimate_tokens_fallback(candidate) + 24);
-                    };
 
-                    if (req.forceSplitRetranslate && !req.priorChunks.empty()) {
+                    // Fast short-text path: UTF-8 byte length upper-bounds BPE token count, so
+                    // texts well inside the input budget skip /apply-template + /tokenize round-trips.
+                    const bool canUseFastPath =
+                        !req.forceSplitRetranslate &&
+                        (req.rawSourceText.size() + 128 <=
+                         static_cast<std::size_t>(chunkCfg.max_input_tokens()));
+
+                    if (canUseFastPath) {
+                        res = backend_->translate(req, [&](std::string_view delta) {
+                            if (sink) sink->on_delta(req.requestId, req.generation, delta);
+                        });
+                        if (res.has_value()) {
+                            auto& val = res.value();
+                            TranslatedChunkRecord rec;
+                            rec.leadingSeparator = "";
+                            rec.sourceText = req.rawSourceText;
+                            rec.translatedText = val.text;
+                            rec.finishReason = val.finishReason.empty() ? "stop" : val.finishReason;
+                            rec.splitDepth = 0;
+                            val.chunks.push_back(std::move(rec));
+                        }
+                    } else {
+                        st::translation::TokenCountFn countFn = [&](std::string_view candidate) -> Outcome<int> {
+                            if (tokenCounter_) {
+                                auto msgs = st::translation::build_desktop_messages(
+                                    candidate, req.targetLanguage, req.sourceLanguage);
+                                return tokenCounter_->count_tokens(msgs);
+                            }
+                            return Outcome<int>::ok(
+                                st::translation::estimate_tokens_fallback(candidate) + 24);
+                        };
+
+                        if (req.forceSplitRetranslate && !req.priorChunks.empty()) {
                         // B14: selective retry of ONLY truncated / interrupted chunks.
                         std::vector<TranslatedChunkRecord> nextRecords;
                         std::vector<st::translation::TextChunk> outChunks;
@@ -1068,6 +1171,7 @@ void ModelManager::worker_loop(std::stop_token stopToken) {
                                 }
                             }
                         }
+                    }
                     }
                 } else {
                     res = backend_->translate(req, [&](std::string_view delta) {

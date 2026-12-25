@@ -262,6 +262,7 @@ namespace {
 class ControllableBackend final : public IInferenceBackend {
 public:
     std::atomic<int> startCount{0};
+    std::atomic<int> cancelStartCount{0};
     std::atomic<int> stopCount{0};
     std::atomic<bool> ready{false};
     std::atomic<bool> failNextStart{false};
@@ -280,6 +281,7 @@ public:
     bool blockStart{false};
     bool startEntered{false};
     bool releaseStart{false};
+    bool startCancelled{false};
 
     Outcome<void> start(const ModelSnapshot& snapshot, DeviceMode, std::chrono::milliseconds) override {
         startCount.fetch_add(1, std::memory_order_relaxed);
@@ -288,7 +290,11 @@ public:
             if (blockStart) {
                 startEntered = true;
                 cv.notify_all();
-                cv.wait(lock, [&] { return releaseStart; });
+                cv.wait(lock, [&] { return releaseStart || startCancelled; });
+                if (startCancelled) {
+                    return Outcome<void>::fail(DomainError{
+                        ErrorCode::Cancelled, "ctrl.start", false, "Cancelled."});
+                }
             }
             if (failNextStart.exchange(false) ||
                 (!failStartFileName.empty() && snapshot.fileName == failStartFileName)) {
@@ -299,6 +305,15 @@ public:
         }
         ready.store(true, std::memory_order_release);
         return Outcome<void>::ok();
+    }
+
+    void cancel_start() noexcept override {
+        cancelStartCount.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::lock_guard lock(mutex);
+            startCancelled = true;
+        }
+        cv.notify_all();
     }
 
     void stop() override {
@@ -340,6 +355,11 @@ public:
         res.text = "ok:" + request.requestId + "@" + modelName;
         res.finishReason = "stop";
         return Outcome<TranslationResult>::ok(std::move(res));
+    }
+
+    bool wait_start_entered(std::chrono::milliseconds timeout = 2000ms) {
+        std::unique_lock lock(mutex);
+        return cv.wait_for(lock, timeout, [&] { return startEntered; });
     }
 
     bool wait_request_blocked(std::chrono::milliseconds timeout = 2000ms) {
@@ -688,4 +708,121 @@ TEST(ModelManagerTest, T13_B14_SelectiveRetryOnlyTruncatedChunkAndNoBadCache) {
     ASSERT_TRUE(sink2->done);
     EXPECT_EQ(sink2->finalResult.finishReason, "interrupted");
     EXPECT_EQ(coord2.cache_size(), 0u);
+}
+
+TEST(ModelManagerTest, UnloadDuringLoadingCancelsStartImmediatelyAndStopsBackend) {
+    // (a) forceCancel = true with a queued task cancels start() and fails the queued task immediately.
+    {
+        auto backend = std::make_shared<ControllableBackend>();
+        backend->blockStart = true;
+        auto clock = std::make_shared<FakeClock>();
+        Settings s;
+        ModelManager mgr(backend, clock, s, default_snap());
+
+        auto sink = std::make_shared<RecordingSink>();
+        TranslationRequest req;
+        req.requestId = "load-force";
+        req.payload = std::string("hello");
+        ASSERT_TRUE(mgr.enqueue_translation(req, sink).has_value());
+        ASSERT_TRUE(backend->wait_start_entered());
+
+        ASSERT_TRUE(mgr.unload_now(true).has_value());
+        ASSERT_TRUE(sink->wait_terminal());
+        EXPECT_TRUE(sink->failed);
+        EXPECT_EQ(sink->lastError.code, ErrorCode::Cancelled);
+        ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Unloaded; }));
+        EXPECT_EQ(backend->cancelStartCount.load(), 1);
+        EXPECT_GE(backend->stopCount.load(), 1);
+        EXPECT_FALSE(backend->is_ready());
+    }
+
+    // (b) forceCancel = false with an empty queue cancels start() immediately and stops backend.
+    {
+        auto backend = std::make_shared<ControllableBackend>();
+        backend->blockStart = true;
+        auto clock = std::make_shared<FakeClock>();
+        Settings s;
+        ModelManager mgr(backend, clock, s, default_snap());
+
+        ASSERT_TRUE(mgr.load_now().has_value());
+        ASSERT_TRUE(backend->wait_start_entered());
+
+        ASSERT_TRUE(mgr.unload_now(false).has_value());
+        ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Unloaded; }));
+        EXPECT_EQ(backend->cancelStartCount.load(), 1);
+        EXPECT_GE(backend->stopCount.load(), 1);
+        EXPECT_FALSE(backend->is_ready());
+    }
+}
+
+TEST(ModelManagerTest, UnloadFromFailedStateStillCallsBackendStopBeforeUnloaded) {
+    auto backend = std::make_shared<ControllableBackend>();
+    backend->failNextStart.store(true);
+    auto clock = std::make_shared<FakeClock>();
+    Settings s;
+    ModelManager mgr(backend, clock, s, default_snap());
+
+    ASSERT_TRUE(mgr.load_now().has_value());
+    ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Failed; }));
+    EXPECT_EQ(backend->stopCount.load(), 0);
+
+    ASSERT_TRUE(mgr.unload_now(false).has_value());
+    ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Unloaded; }));
+    EXPECT_GE(backend->stopCount.load(), 1);
+    EXPECT_FALSE(mgr.status().lastError.is_error());
+}
+
+TEST(ModelManagerTest, UnloadIfIdleUnloadsReadyModelRespectingHoldLoadedAndBusyTasks) {
+    auto backend = std::make_shared<ControllableBackend>();
+    backend->blockRequestId = "busy-req";
+    auto clock = std::make_shared<FakeClock>();
+    Settings s;
+    s.model.idleUnloadSeconds = 120;
+    ModelManager mgr(backend, clock, s, default_snap());
+
+    // Busy task protects against unload_if_idle().
+    auto sink = std::make_shared<RecordingSink>();
+    TranslationRequest req;
+    req.requestId = "busy-req";
+    req.payload = std::string("translate me");
+    ASSERT_TRUE(mgr.enqueue_translation(req, sink).has_value());
+    ASSERT_TRUE(backend->wait_request_blocked());
+
+    mgr.unload_if_idle();
+    EXPECT_EQ(mgr.state(), ModelState::Busy);
+    EXPECT_EQ(backend->stopCount.load(), 0);
+
+    backend->release_blocked_request();
+    ASSERT_TRUE(sink->wait_terminal());
+    ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Ready; }));
+
+    // holdLoaded protects against unload_if_idle().
+    mgr.set_hold_loaded(true);
+    mgr.unload_if_idle();
+    EXPECT_EQ(mgr.state(), ModelState::Ready);
+    EXPECT_EQ(backend->stopCount.load(), 0);
+
+    // Once holdLoaded is cleared and idle, unload_if_idle() stops the backend cleanly.
+    mgr.set_hold_loaded(false);
+    mgr.unload_if_idle();
+    ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Unloaded; }));
+    EXPECT_GE(backend->stopCount.load(), 1);
+}
+
+TEST(ModelManagerTest, RevokingPreloadDuringLoadingCancelsStartAndReturnsToUnloaded) {
+    auto backend = std::make_shared<ControllableBackend>();
+    backend->blockStart = true;
+    auto clock = std::make_shared<FakeClock>();
+    Settings s;
+    ModelManager mgr(backend, clock, s, default_snap());
+
+    auto tok = mgr.acquire_preload();
+    ASSERT_TRUE(tok.has_value());
+    ASSERT_TRUE(backend->wait_start_entered());
+
+    mgr.release_preload(tok.value(), false);
+    ASSERT_TRUE(wait_until([&] { return mgr.state() == ModelState::Unloaded; }));
+    EXPECT_EQ(backend->cancelStartCount.load(), 1);
+    EXPECT_GE(backend->stopCount.load(), 1);
+    EXPECT_FALSE(backend->is_ready());
 }

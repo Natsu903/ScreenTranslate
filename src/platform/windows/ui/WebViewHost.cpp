@@ -675,6 +675,7 @@ void WebViewHost::FinalizeDisposeAfterFlush() {
 
     if (webview_ && hasWebViewEvents_) {
         webview_->remove_NavigationStarting(navStartingToken_);
+        webview_->remove_NavigationCompleted(navCompletedToken_);
         webview_->remove_NewWindowRequested(newWindowToken_);
         webview_->remove_PermissionRequested(permissionToken_);
         webview_->remove_WebMessageReceived(webMessageToken_);

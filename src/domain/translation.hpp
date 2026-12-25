@@ -94,6 +94,9 @@ public:
         DeviceMode deviceMode,
         std::chrono::milliseconds timeout) = 0;
 
+    /// Requests immediate cancellation of any in-progress start() attempt (non-blocking, thread-safe).
+    virtual void cancel_start() noexcept {}
+
     virtual void stop() = 0;
     [[nodiscard]] virtual bool is_ready() const noexcept = 0;
 

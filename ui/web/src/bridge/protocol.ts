@@ -15,6 +15,7 @@ export type ModelLifecycleState =
   | 'loading'
   | 'ready'
   | 'translating'
+  | 'stopping'
   | 'paused'
   | 'error';
 

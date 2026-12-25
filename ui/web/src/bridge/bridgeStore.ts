@@ -164,7 +164,7 @@ const DEFAULT_SNAPSHOT: AppStateSnapshot = {
     draftResetToken: 0,
   },
   diagnostics: {
-    appVersion: '0.1.0',
+    appVersion: '0.1.1',
     buildCommit: 'unknown',
     buildDirty: false,
     webBuildId: 'unknown',

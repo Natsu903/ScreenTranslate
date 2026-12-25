@@ -82,6 +82,7 @@ const MODEL_STATE_LABELS: Record<ModelLifecycleState, string> = {
   loading: '加载中',
   ready: '已就绪',
   translating: '翻译中',
+  stopping: '正在释放',
   paused: '已暂停',
   error: '故障',
 };
@@ -768,8 +769,9 @@ export function SettingsPage({
                     <Button
                       className={styles.actionBtn}
                       isDisabled={
-                        pendingModelFile === settings.model.fileName &&
-                        (model.state === 'ready' || model.state === 'loading')
+                        model.state === 'stopping' ||
+                        (pendingModelFile === settings.model.fileName &&
+                          (model.state === 'ready' || model.state === 'loading'))
                       }
                       onPress={() =>
                         onSendAction?.('model.load', { fileName: pendingModelFile })
@@ -779,6 +781,43 @@ export function SettingsPage({
                         ? '应用并加载所选模型'
                         : '立即加载'}
                     </Button>
+                    {model.state === 'ready' && (
+                      <Button
+                        className={styles.actionBtn}
+                        onPress={() => onSendAction?.('model.unload', { mode: 'now' })}
+                      >
+                        立即释放模型
+                      </Button>
+                    )}
+                    {model.state === 'loading' && (
+                      <Button
+                        className={styles.actionBtn}
+                        onPress={() => onSendAction?.('model.unload', { mode: 'forceCancel' })}
+                      >
+                        取消加载并释放
+                      </Button>
+                    )}
+                    {model.state === 'translating' && (
+                      <>
+                        <Button
+                          className={styles.actionBtn}
+                          onPress={() => onSendAction?.('model.unload', { mode: 'afterCurrent' })}
+                        >
+                          完成后释放
+                        </Button>
+                        <Button
+                          className={styles.actionBtn}
+                          onPress={() => onSendAction?.('model.unload', { mode: 'forceCancel' })}
+                        >
+                          取消并释放
+                        </Button>
+                      </>
+                    )}
+                    {model.state === 'stopping' && (
+                      <Button className={styles.actionBtn} isDisabled>
+                        正在释放显存…
+                      </Button>
+                    )}
                   </div>
                   {lastValidateResult && lastValidateResult.fileName === pendingModelFile && (
                     <div

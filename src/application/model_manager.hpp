@@ -65,6 +65,7 @@ public:
     // Manual controls (§5.2)
     [[nodiscard]] st::domain::Outcome<void> load_now();
     [[nodiscard]] st::domain::Outcome<void> unload_now(bool forceCancel = false);
+    void unload_if_idle();
     void set_hold_loaded(bool hold);
     void set_pause_auto_load(bool paused);
 

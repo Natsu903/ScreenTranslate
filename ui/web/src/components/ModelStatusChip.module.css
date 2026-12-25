@@ -50,6 +50,11 @@
   background: var(--st-color-accent);
 }
 
+.dot[data-state='stopping'] {
+  background: var(--st-color-warning);
+  animation: st-breathe 1.6s ease-in-out infinite;
+}
+
 .dot[data-state='paused'] {
   background: var(--st-color-warning);
 }

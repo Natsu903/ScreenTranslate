@@ -20,6 +20,7 @@ const STATE_LABELS: Record<ModelLifecycleState, string> = {
   loading: '加载中',
   ready: '就绪',
   translating: '翻译中',
+  stopping: '正在释放',
   paused: '已暂停',
   error: '故障',
 };
@@ -206,6 +207,19 @@ export function ModelStatusChip({
                   </Button>
                 )}
 
+                {model.state === 'loading' && (
+                  <Button
+                    className={styles.menuItem}
+                    onPress={() => {
+                      onUnload('forceCancel');
+                      close();
+                    }}
+                  >
+                    <Icon name="stop" size={13} />
+                    <span>取消加载并释放</span>
+                  </Button>
+                )}
+
                 {model.state === 'ready' && (
                   <Button
                     className={styles.menuItem}
@@ -216,6 +230,13 @@ export function ModelStatusChip({
                   >
                     <Icon name="stop" size={13} />
                     <span>立即释放模型</span>
+                  </Button>
+                )}
+
+                {model.state === 'stopping' && (
+                  <Button className={styles.menuItem} isDisabled>
+                    <Icon name="stop" size={13} />
+                    <span>正在释放显存…</span>
                   </Button>
                 )}
 

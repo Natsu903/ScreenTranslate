@@ -137,6 +137,7 @@ describe('ModelStatusChip', () => {
     ['loading', '加载中'],
     ['ready', '就绪'],
     ['translating', '翻译中'],
+    ['stopping', '正在释放'],
     ['paused', '已暂停'],
     ['error', '故障'],
   ] as const)('renders state %s with label %s', (state, label) => {
@@ -150,6 +151,25 @@ describe('ModelStatusChip', () => {
       />,
     );
     expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
+  });
+
+  it('renders 取消加载并释放 action in popover when state is loading', async () => {
+    const user = userEvent.setup();
+    const onUnload = vi.fn();
+    render(
+      <ModelStatusChip
+        model={{ ...baseModel, state: 'loading' }}
+        onLoad={vi.fn()}
+        onUnload={onUnload}
+        onCopyPath={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /模型状态/ }));
+    const cancelBtn = screen.getByRole('button', { name: '取消加载并释放' });
+    await user.click(cancelBtn);
+    expect(onUnload).toHaveBeenCalledWith('forceCancel');
   });
 });
 
@@ -298,6 +318,46 @@ describe('SettingsPage', () => {
 
     await user.keyboard('{Escape}');
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows unload and cancel-loading controls in model section', async () => {
+    const user = userEvent.setup();
+    const onSendAction = vi.fn();
+    const { rerender } = render(
+      <SettingsPage
+        section="model"
+        settings={baseSettings}
+        model={{ ...baseModel, state: 'ready' }}
+        diagnostics={baseDiagnostics}
+        onSelectSection={vi.fn()}
+        onBack={vi.fn()}
+        onPatchSettings={vi.fn()}
+        onPickFolder={vi.fn()}
+        onCopyDiagnostics={vi.fn()}
+        onSendAction={onSendAction}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '立即释放模型' }));
+    expect(onSendAction).toHaveBeenCalledWith('model.unload', { mode: 'now' });
+
+    rerender(
+      <SettingsPage
+        section="model"
+        settings={baseSettings}
+        model={{ ...baseModel, state: 'loading' }}
+        diagnostics={baseDiagnostics}
+        onSelectSection={vi.fn()}
+        onBack={vi.fn()}
+        onPatchSettings={vi.fn()}
+        onPickFolder={vi.fn()}
+        onCopyDiagnostics={vi.fn()}
+        onSendAction={onSendAction}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: '取消加载并释放' }));
+    expect(onSendAction).toHaveBeenCalledWith('model.unload', { mode: 'forceCancel' });
   });
 });
 

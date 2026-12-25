@@ -149,10 +149,22 @@ void LlamaServerBackend::CleanupStaleApiKeyFiles() {
     }
 }
 
+void LlamaServerBackend::cancel_start() noexcept {
+    startCancelRequested_.store(true, std::memory_order_release);
+    std::lock_guard lock(activeProcMutex_);
+    if (activeJobRaw_ != nullptr) {
+        ::TerminateJobObject(activeJobRaw_, 0);
+    }
+    if (activeProcessRaw_ != nullptr) {
+        ::TerminateProcess(activeProcessRaw_, 0);
+    }
+}
+
 st::domain::Outcome<void> LlamaServerBackend::start(const st::domain::ModelSnapshot& snapshot,
                                                     st::domain::DeviceMode deviceMode,
                                                     std::chrono::milliseconds timeout) {
     std::lock_guard lock(lifecycleMutex_);
+    startCancelRequested_.store(false, std::memory_order_release);
     if (ready_.load()) {
         return st::domain::Outcome<void>::ok();
     }
@@ -180,6 +192,13 @@ st::domain::Outcome<void> LlamaServerBackend::start(const st::domain::ModelSnaps
             "Selected GGUF model file does not exist."});
     }
 
+    if (startCancelRequested_.load(std::memory_order_acquire)) {
+        CleanupProcessResources();
+        return st::domain::Outcome<void>::fail(st::domain::DomainError{
+            st::domain::ErrorCode::Cancelled, "llama.start", false,
+            "Model startup cancelled."});
+    }
+
     const std::string modelId = snapshot.modelId.empty() ? snapshot.fileName : snapshot.modelId;
     const bool forceCpu = (deviceMode == st::domain::DeviceMode::Cpu);
     const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -188,6 +207,14 @@ st::domain::Outcome<void> LlamaServerBackend::start(const st::domain::ModelSnaps
     if (outcome.has_value()) {
         cpuFallbackActive_.store(forceCpu);
         return outcome;
+    }
+
+    if (startCancelRequested_.load(std::memory_order_acquire) ||
+        outcome.error().code == st::domain::ErrorCode::Cancelled) {
+        CleanupProcessResources();
+        return st::domain::Outcome<void>::fail(st::domain::DomainError{
+            st::domain::ErrorCode::Cancelled, "llama.start", false,
+            "Model startup cancelled."});
     }
 
     // Automatic mode: 1x GPU -> CPU fallback (§6.1) sharing the same total startup deadline.
@@ -211,11 +238,17 @@ st::domain::Outcome<void> LlamaServerBackend::start(const st::domain::ModelSnaps
                                  std::to_string(remaining.count()) + "ms remaining",
                              std::string(st::domain::to_string(outcome.error().code)));
         CleanupProcessResources();
+        if (startCancelRequested_.load(std::memory_order_acquire)) {
+            return st::domain::Outcome<void>::fail(st::domain::DomainError{
+                st::domain::ErrorCode::Cancelled, "llama.start", false,
+                "Model startup cancelled."});
+        }
         auto cpuOutcome = StartAttempt(serverExe, modelPath, modelId, true, remaining);
         if (cpuOutcome.has_value()) {
             cpuFallbackActive_.store(true);
             return cpuOutcome;
         }
+        CleanupProcessResources();
         return cpuOutcome;
     }
 
@@ -231,8 +264,17 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
     std::chrono::milliseconds timeout) {
     const auto startTime = std::chrono::steady_clock::now();
     const auto deadline = startTime + timeout;
+    auto makeCancelled = [this]() {
+        CleanupProcessResources();
+        return st::domain::Outcome<void>::fail(st::domain::DomainError{
+            st::domain::ErrorCode::Cancelled, "llama.start", false,
+            "Model startup cancelled."});
+    };
 
     for (int portRetry = 0; portRetry < 3; ++portRetry) {
+        if (startCancelRequested_.load(std::memory_order_acquire)) {
+            return makeCancelled();
+        }
         if (std::chrono::steady_clock::now() >= deadline) {
             CleanupProcessResources();
             return st::domain::Outcome<void>::fail(st::domain::DomainError{
@@ -301,8 +343,12 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
         } else {
             cmd += L" -ngl auto -fit on -fitt 1024 -fa on -ctk q8_0 -ctv q8_0";
         }
-        cmd += L" --offline --no-webui --no-slots --no-context-shift --cache-ram 0";
+        cmd += L" --offline --no-webui --no-slots --no-context-shift --no-warmup --cache-ram 0";
         cmd += L" --api-key-file " + QuoteArg(keyFile.wstring());
+
+        if (startCancelRequested_.load(std::memory_order_acquire)) {
+            return makeCancelled();
+        }
 
         SIZE_T attrSize = 0;
         ::InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
@@ -360,21 +406,33 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
 
         if (!::AssignProcessToJobObject(job.get(), proc.get())) {
             ::TerminateProcess(proc.get(), 1);
+            ::WaitForSingleObject(proc.get(), 3000);
             CleanupProcessResources();
             return st::domain::Outcome<void>::fail(st::domain::DomainError{
                 st::domain::ErrorCode::ModelLoadFailed, "llama.start", true,
                 "Failed to assign llama-server to Job Object."});
         }
 
-        ::ResumeThread(thread.get());
-        thread.reset();
-
         jobHandle_ = std::move(job);
         processHandle_ = std::move(proc);
         pipeReadHandle_ = std::move(pipeRead);
+        {
+            std::lock_guard procLock(activeProcMutex_);
+            activeJobRaw_ = jobHandle_.get();
+            activeProcessRaw_ = processHandle_.get();
+            activeProcessId_ = pi.dwProcessId;
+        }
         port_ = port;
         apiKey_ = apiKey;
         activeModelId_ = modelId;
+
+        if (startCancelRequested_.load(std::memory_order_acquire)) {
+            thread.reset();
+            return makeCancelled();
+        }
+
+        ::ResumeThread(thread.get());
+        thread.reset();
 
         {
             std::lock_guard errLock(stderrMutex_);
@@ -396,11 +454,17 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
             }
         });
 
-        // Poll GET /health with 25 -> 250ms backoff (§6.1)
-        int backoffMs = 25;
+        // Poll GET /health with tight 15 -> 40ms backoff for fast warm wakeup & cancellation.
+        int backoffMs = 15;
         bool bindFailed = false;
         while (std::chrono::steady_clock::now() < deadline) {
+            if (startCancelRequested_.load(std::memory_order_acquire)) {
+                return makeCancelled();
+            }
             if (::WaitForSingleObject(processHandle_.get(), 0) == WAIT_OBJECT_0) {
+                if (startCancelRequested_.load(std::memory_order_acquire)) {
+                    return makeCancelled();
+                }
                 std::lock_guard errLock(stderrMutex_);
                 if (lastStderrTail_.find("bind") != std::string::npos ||
                     lastStderrTail_.find("address already in use") != std::string::npos) {
@@ -415,8 +479,11 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
                 break;
             }
             const auto probeTimeout = std::min<std::chrono::milliseconds>(
-                std::chrono::milliseconds(500), remainingMs);
+                std::chrono::milliseconds(300), remainingMs);
             auto health = LlamaHttpClient::GetHealth(port_, apiKey_, probeTimeout);
+            if (startCancelRequested_.load(std::memory_order_acquire)) {
+                return makeCancelled();
+            }
             if (health.has_value() && health.value().httpStatus == 200 &&
                 health.value().status == "ok") {
                 // Delete key file immediately once backend has read it (§6.1)
@@ -432,11 +499,18 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
 
                 auto verify = LlamaHttpClient::VerifyModelLoaded(
                     port_, apiKey_, activeModelId_, std::chrono::milliseconds(2000));
+                if (startCancelRequested_.load(std::memory_order_acquire)) {
+                    return makeCancelled();
+                }
                 if (!verify.has_value()) {
                     st::domain::log_error("llama", "verify_model_failed",
                                           verify.error().safeMessage,
                                           std::string(st::domain::to_string(verify.error().code)));
                     return verify;
+                }
+
+                if (startCancelRequested_.load(std::memory_order_acquire)) {
+                    return makeCancelled();
                 }
 
                 const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -451,7 +525,11 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
             }
 
             ::Sleep(static_cast<DWORD>(backoffMs));
-            backoffMs = std::min(250, backoffMs * 2);
+            backoffMs = std::min(40, backoffMs * 2);
+        }
+
+        if (startCancelRequested_.load(std::memory_order_acquire)) {
+            return makeCancelled();
         }
 
         if (bindFailed && portRetry < 2 && std::chrono::steady_clock::now() < deadline) {
@@ -472,27 +550,56 @@ st::domain::Outcome<void> LlamaServerBackend::StartAttempt(
 }
 
 void LlamaServerBackend::stop() {
+    cancel_start();
     std::lock_guard lock(lifecycleMutex_);
     ready_.store(false);
     CleanupProcessResources();
 }
 
 void LlamaServerBackend::CleanupProcessResources() {
-    if (processHandle_) {
-        if (::WaitForSingleObject(processHandle_.get(), 0) != WAIT_OBJECT_0) {
-            st::domain::log_audit("llama", "server_terminated",
-                                  "Terminating llama-server process");
-            ::TerminateProcess(processHandle_.get(), 0);
-            ::WaitForSingleObject(processHandle_.get(), 3000);
-        }
-        processHandle_.reset();
+    DWORD pid = 0;
+    {
+        std::lock_guard procLock(activeProcMutex_);
+        activeJobRaw_ = nullptr;
+        activeProcessRaw_ = nullptr;
+        pid = activeProcessId_;
+        activeProcessId_ = 0;
     }
-    jobHandle_.reset();
-    pipeReadHandle_.reset();
+
+    if (jobHandle_) {
+        ::TerminateJobObject(jobHandle_.get(), 0);
+    }
+
+    if (processHandle_) {
+        const bool stillAlive =
+            (::WaitForSingleObject(processHandle_.get(), 0) != WAIT_OBJECT_0);
+        if (stillAlive) {
+            st::domain::log_audit("llama", "server_terminated",
+                                  "Terminating llama-server process pid=" + std::to_string(pid));
+            ::TerminateProcess(processHandle_.get(), 0);
+        }
+        const DWORD wr = ::WaitForSingleObject(processHandle_.get(), 5000);
+        if (!stillAlive && pid != 0) {
+            st::domain::log_audit("llama", "server_terminated",
+                                  "Terminated llama-server process pid=" + std::to_string(pid));
+        }
+        if (wr != WAIT_OBJECT_0) {
+            st::domain::log_warn("llama", "server_terminate_timeout",
+                                 "Timed out waiting for llama-server process exit pid=" +
+                                     std::to_string(pid));
+        }
+    }
+
     if (pipeDrainThread_.joinable()) {
         pipeDrainThread_.request_stop();
+        (void)::CancelSynchronousIo(static_cast<HANDLE>(pipeDrainThread_.native_handle()));
         pipeDrainThread_.join();
     }
+
+    pipeReadHandle_.reset();
+    processHandle_.reset();
+    jobHandle_.reset();
+
     if (!activeKeyFile_.empty()) {
         std::error_code ec;
         std::filesystem::remove(activeKeyFile_, ec);

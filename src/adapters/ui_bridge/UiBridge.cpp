@@ -502,7 +502,7 @@ json::object UiBridge::BuildModelJson() const {
 json::object UiBridge::BuildDiagnosticsJson(bool includeLogs,
                                             bool omitLogsWhenExcluded) const {
     json::object diagObj;
-    diagObj["appVersion"] = "0.1.0";
+    diagObj["appVersion"] = "0.1.1";
     diagObj["buildCommit"] = buildMetadata_.buildCommit;
     diagObj["buildDirty"] = buildMetadata_.buildDirty;
     if (!buildMetadata_.buildTimestampUtc.empty()) {

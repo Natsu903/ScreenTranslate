@@ -204,14 +204,23 @@ st::domain::CapturedRegion SynthesizeOcrSelfTestImage() {
     return region;
 }
 
+void TrimHostWorkingSet() noexcept {
+    (void)::SetProcessWorkingSetSizeEx(
+        ::GetCurrentProcess(),
+        static_cast<SIZE_T>(-1),
+        static_cast<SIZE_T>(-1),
+        0);
+}
+
 std::string MapModelStateToUiString(st::domain::ModelState s, bool pauseAutoLoad) {
     if (pauseAutoLoad && s == st::domain::ModelState::Unloaded) {
         return "paused";
     }
     switch (s) {
         case st::domain::ModelState::Unloaded:
-        case st::domain::ModelState::Stopping:
             return "unloaded";
+        case st::domain::ModelState::Stopping:
+            return "stopping";
         case st::domain::ModelState::Pending:
         case st::domain::ModelState::Loading:
             return "loading";
@@ -245,7 +254,8 @@ std::wstring MapModelStateToTrayLabel(st::domain::ModelState s, bool pauseAutoLo
 
 ModelUiView BuildModelUiViewFromScan(const ModelCatalogScanResult& scan,
                                       const st::domain::ModelSettings& modelSettings,
-                                      const st::application::ModelManagerStatus& mgrStatus) {
+                                      const st::application::ModelManagerStatus& mgrStatus,
+                                      bool cpuFallbackActive = false) {
     ModelUiView view;
     view.state = MapModelStateToUiString(mgrStatus.state, mgrStatus.pauseAutoLoad);
     view.idleRemainingSeconds = mgrStatus.idleRemainingSeconds;
@@ -257,6 +267,7 @@ ModelUiView BuildModelUiViewFromScan(const ModelCatalogScanResult& scan,
     view.queuedCount = mgrStatus.queuedCount;
     view.activeCount = mgrStatus.activeCount;
     view.hasPendingSwitch = mgrStatus.hasPendingSwitch;
+    view.cpuFallbackActive = cpuFallbackActive;
     if (mgrStatus.pendingSwitchSnapshot.has_value()) {
         view.pendingSwitchFileName = mgrStatus.pendingSwitchSnapshot->fileName;
     }
@@ -317,13 +328,14 @@ st::domain::ModelSnapshot BuildSnapshotFromCachedScan(
 
 ModelUiView BuildModelUiView(const ModelCatalog& catalog,
                              const st::domain::ModelSettings& modelSettings,
-                             const st::application::ModelManagerStatus& mgrStatus) {
+                             const st::application::ModelManagerStatus& mgrStatus,
+                             bool cpuFallbackActive = false) {
     const auto mode = (modelSettings.locationMode == st::domain::LocationMode::CustomDirectory)
                           ? ModelLocationMode::CustomDirectory
                           : ModelLocationMode::ApplicationDirectory;
     const auto scan = catalog.Scan(mode, Utf8ToWide(modelSettings.customDirectory),
                                    Utf8ToWide(modelSettings.fileName));
-    return BuildModelUiViewFromScan(scan, modelSettings, mgrStatus);
+    return BuildModelUiViewFromScan(scan, modelSettings, mgrStatus, cpuFallbackActive);
 }
 
 st::domain::ModelSnapshot BuildSnapshotFromScan(const ModelCatalog& catalog,
@@ -431,7 +443,8 @@ TrayMenuState BuildTrayMenuState(const st::domain::Settings& settings,
         (mgrStatus.state == st::domain::ModelState::Ready ||
          mgrStatus.state == st::domain::ModelState::Busy ||
          mgrStatus.state == st::domain::ModelState::Loading ||
-         mgrStatus.state == st::domain::ModelState::Pending);
+         mgrStatus.state == st::domain::ModelState::Pending ||
+         mgrStatus.state == st::domain::ModelState::Failed);
     state.unloadWhenDone =
         (mgrStatus.state == st::domain::ModelState::Busy ||
          mgrStatus.state == st::domain::ModelState::Draining);
@@ -873,7 +886,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 setCachedScan(std::move(scan));
                 if (uiBridge) {
                     uiBridge->SetModelView(BuildModelUiViewFromScan(
-                        getCachedScan(), ms, modelManager->status()));
+                        getCachedScan(), ms, modelManager->status(),
+                        llamaBackend->is_cpu_fallback_active()));
                     if (webViewHost.state() == UiHostState::Visible ||
                         webViewHost.state() == UiHostState::LoadingWeb) {
                         uiBridge->SendModelDelta(requestId);
@@ -1491,7 +1505,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             WideToUtf8(hotkeyManager.FormatActiveHotkey()));
     };
     bridgeCb.onRescanModels = [&](const st::domain::ModelSettings& ms) {
-        auto view = BuildModelUiView(modelCatalog, ms, modelManager->status());
+        auto view = BuildModelUiView(modelCatalog, ms, modelManager->status(),
+                                     llamaBackend->is_cpu_fallback_active());
         const auto mode = (ms.locationMode == st::domain::LocationMode::CustomDirectory)
                               ? ModelLocationMode::CustomDirectory
                               : ModelLocationMode::ApplicationDirectory;
@@ -1538,7 +1553,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                                               std::string(st::domain::to_string(swRes.error().code)),
                                               swRes.error().safeMessage);
             }
-            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, modelManager->status()));
+            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, modelManager->status(),
+                                                 llamaBackend->is_cpu_fallback_active()));
             uiBridge->SendSnapshot(reqId);
             return;
         }
@@ -1618,7 +1634,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                                           "模型文件校验未通过（" + targetFile + "），请确认文件完整且可读。");
         } else {
             uiBridge->SendModelValidateResult(reqId, targetFile, true, cand.verificationLevel);
-            uiBridge->SetModelView(BuildModelUiView(modelCatalog, ms, modelManager->status()));
+            uiBridge->SetModelView(BuildModelUiView(modelCatalog, ms, modelManager->status(),
+                                                    llamaBackend->is_cpu_fallback_active()));
             uiBridge->SendSnapshot(reqId);
         }
     };
@@ -1635,7 +1652,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         ++configGen;
         const auto snap = BuildSnapshotFromScan(modelCatalog, next.model, configGen);
         (void)modelManager->begin_model_switch(snap, false);
-        uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, modelManager->status()));
+        uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, modelManager->status(),
+                                                 llamaBackend->is_cpu_fallback_active()));
         syncLocalApiServer(next, false);
         uiBridge->SendSnapshot(reqId);
     };
@@ -1660,7 +1678,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             (void)settingsStore.save(next);
             uiBridge->SetSettings(next);
             lastAppliedModelSettings = next.model;
-            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, st));
+            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, st,
+                                                    llamaBackend->is_cpu_fallback_active()));
             syncLocalApiServer(next, false);
             uiBridge->SendSnapshot(reqId);
         }
@@ -1683,7 +1702,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                     lastAppliedModelSettings = next.model;
                 }
             }
-            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, st));
+            uiBridge->SetModelView(BuildModelUiView(modelCatalog, next.model, st,
+                                                    llamaBackend->is_cpu_fallback_active()));
             uiBridge->SendSnapshot(reqId);
         }
     };
@@ -1881,7 +1901,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         uiBridge->SetStartupStatus(stState);
     }
     uiBridge->SetModelView(
-        BuildModelUiView(modelCatalog, currentSettings.model, modelManager->status()));
+        BuildModelUiView(modelCatalog, currentSettings.model, modelManager->status(),
+                         llamaBackend->is_cpu_fallback_active()));
     syncLocalApiServer(currentSettings, currentSettings.localApi.enabled);
 
     modelManager->set_state_listener([&](const st::application::ModelManagerStatus& mgrStatus) {
@@ -1894,12 +1915,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             }
             // C02: zero disk scans on steady-state model state transitions; push lightweight delta.
             uiBridge->SetModelView(
-                BuildModelUiViewFromScan(getCachedScan(), uiBridge->settings().model, mgrStatus));
+                BuildModelUiViewFromScan(getCachedScan(), uiBridge->settings().model, mgrStatus,
+                                         llamaBackend->is_cpu_fallback_active()));
             syncLocalApiServer(uiBridge->settings(), false);
             if (webViewHost.state() == UiHostState::Visible ||
                 webViewHost.state() == UiHostState::LoadingWeb) {
                 uiBridge->SendModelDelta("model-state");
                 uiBridge->SendLocalApiDelta("api-state");
+            }
+            if (mgrStatus.state == st::domain::ModelState::Unloaded &&
+                webViewHost.state() == UiHostState::Absent) {
+                TrimHostWorkingSet();
             }
         });
     });
@@ -2185,6 +2211,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     devUrl = opts.uiDevUrl;
 #endif
 
+    UiHostState prevHostState = UiHostState::Absent;
     WebViewHostCallbacks hostCb;
     hostCb.onWebMessage = [&uiBridge](std::uint64_t gen, const std::string& jsonUtf8) {
         uiBridge->HandleIncomingJson(gen, jsonUtf8);
@@ -2203,7 +2230,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     hostCb.onStateChanged = [&](UiHostState newState) {
         if (newState == UiHostState::LoadingWeb) {
             uiBridge->SetUiGeneration(webViewHost.uiGeneration());
+        } else if (newState == UiHostState::Absent &&
+                   prevHostState != UiHostState::Absent &&
+                   !exiting.load()) {
+            // Main window hidden to tray and WebView2 exited: release idle model (0 VRAM)
+            // while respecting holdLoaded and never interrupting active/queued tasks.
+            modelManager->unload_if_idle();
+            TrimHostWorkingSet();
         }
+        prevHostState = newState;
     };
     hostCb.shouldExitOnClose = [&uiBridge]() {
         return uiBridge->settings().window.closeAction == st::domain::CloseAction::Exit;
@@ -2214,6 +2249,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // Normal launch shows MainWindow; --background --autostart stays headless in tray (§9.10).
     if (!opts.background && !opts.autostart) {
         webViewHost.ShowMainWindow(ToWindowAppearance(uiBridge->settings().window), "translator");
+    } else {
+        TrimHostWorkingSet();
     }
 
     MSG msg{};

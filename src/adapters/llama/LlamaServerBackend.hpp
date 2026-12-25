@@ -34,6 +34,7 @@ public:
         st::domain::DeviceMode deviceMode,
         std::chrono::milliseconds timeout) override;
 
+    void cancel_start() noexcept override;
     void stop() override;
     [[nodiscard]] bool is_ready() const noexcept override { return ready_.load(); }
     [[nodiscard]] bool is_cpu_fallback_active() const noexcept { return cpuFallbackActive_.load(); }
@@ -60,6 +61,12 @@ private:
     std::mutex lifecycleMutex_;
     std::atomic<bool> ready_{false};
     std::atomic<bool> cpuFallbackActive_{false};
+    std::atomic<bool> startCancelRequested_{false};
+
+    std::mutex activeProcMutex_;
+    HANDLE activeJobRaw_{nullptr};
+    HANDLE activeProcessRaw_{nullptr};
+    DWORD activeProcessId_{0};
 
     wil::unique_handle jobHandle_;
     wil::unique_handle processHandle_;
